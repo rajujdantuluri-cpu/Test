@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Banana Tap!</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      min-height: 100vh;
+      font-family: 'Arial Rounded MT Bold', Arial, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #game-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: rgba(0,0,0,0.4);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      border-bottom: 2px solid rgba(255,220,0,0.3);
+    }
+
+    .hud-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      color: #fff;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #ffd700;
+      opacity: 0.8;
+    }
+
+    .hud-value {
+      font-size: 26px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(255,215,0,0.6);
+    }
+
+    #timer-value {
+      transition: color 0.3s;
+    }
+    #timer-value.warning { color: #ff6b6b; text-shadow: 0 0 10px rgba(255,0,0,0.6); }
+
+    /* Timer ring */
+    #timer-ring-container {
+      position: relative;
+      width: 60px;
+      height: 60px;
+    }
+    #timer-ring {
+      transform: rotate(-90deg);
+    }
+    .ring-bg { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 4; }
+    .ring-progress {
+      fill: none;
+      stroke: #ffd700;
+      stroke-width: 4;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.1s linear, stroke 0.3s;
+    }
+    .ring-progress.warning { stroke: #ff6b6b; }
+    #timer-center {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+    }
+
+    /* Banana remaining counter */
+    #bananas-left {
+      font-size: 14px;
+      color: #ffd700;
+      text-align: center;
+    }
+
+    /* Screens */
+    .screen {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 200;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(8px);
+    }
+
+    .screen h1 {
+      font-size: clamp(36px, 8vw, 72px);
+      color: #ffd700;
+      text-shadow: 0 0 30px rgba(255,215,0,0.8), 0 4px 8px rgba(0,0,0,0.5);
+      margin-bottom: 10px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .screen .subtitle {
+      font-size: clamp(14px, 3vw, 22px);
+      color: rgba(255,255,255,0.8);
+      margin-bottom: 40px;
+      text-align: center;
+      padding: 0 20px;
+    }
+
+    .btn {
+      background: linear-gradient(135deg, #ffd700, #ff8c00);
+      border: none;
+      border-radius: 50px;
+      padding: 16px 48px;
+      font-size: 22px;
+      font-weight: bold;
+      color: #1a1a2e;
+      cursor: pointer;
+      box-shadow: 0 8px 25px rgba(255,215,0,0.4);
+      transition: transform 0.1s, box-shadow 0.1s;
+      letter-spacing: 1px;
+    }
+    .btn:active { transform: scale(0.95); box-shadow: 0 4px 15px rgba(255,215,0,0.3); }
+    .btn:hover { transform: scale(1.05); }
+
+    .big-emoji {
+      font-size: clamp(60px, 15vw, 120px);
+      margin-bottom: 20px;
+      animation: wiggle 0.8s ease-in-out infinite;
+    }
+
+    /* Level complete screen extras */
+    #level-score { font-size: 28px; color: #ffd700; margin-bottom: 20px; }
+
+    /* Game over stats */
+    .stat-row { color: #fff; font-size: 18px; margin: 6px 0; }
+    .stat-row span { color: #ffd700; font-weight: bold; }
+
+    /* Bananas */
+    .banana {
+      position: absolute;
+      font-size: 48px;
+      cursor: pointer;
+      transition: opacity 0.3s;
+      transform-origin: center;
+      will-change: transform;
+      line-height: 1;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .banana.peeling {
+      animation: peel 0.4s forwards;
+      pointer-events: none;
+      filter: drop-shadow(0 0 12px rgba(255,215,0,0.9));
+    }
+
+    .banana.peeled {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Floating score popup */
+    .score-popup {
+      position: absolute;
+      font-size: 28px;
+      font-weight: bold;
+      color: #ffd700;
+      text-shadow: 0 0 8px rgba(255,215,0,0.8), 0 2px 4px rgba(0,0,0,0.6);
+      pointer-events: none;
+      animation: floatUp 0.8s forwards;
+      z-index: 50;
+    }
+
+    /* Particles */
+    .particle {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 50%;
+      animation: particleAnim 0.6s forwards;
+    }
+
+    /* Animations */
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    @keyframes wiggle {
+      0%, 100% { transform: rotate(-5deg); }
+      50% { transform: rotate(5deg); }
+    }
+
+    @keyframes peel {
+      0%   { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0px transparent); }
+      30%  { transform: scale(1.4) rotate(-15deg); filter: drop-shadow(0 0 20px rgba(255,215,0,1)); }
+      60%  { transform: scale(1.6) rotate(10deg); }
+      100% { transform: scale(0.1) rotate(360deg); opacity: 0; }
+    }
+
+    @keyframes floatUp {
+      0%   { transform: translateY(0) scale(0.5); opacity: 1; }
+      100% { transform: translateY(-80px) scale(1.2); opacity: 0; }
+    }
+
+    @keyframes particleAnim {
+      0%   { transform: translate(0, 0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+    }
+
+    @keyframes levelFlash {
+      0%   { background: rgba(255,215,0,0.3); }
+      100% { background: transparent; }
+    }
+
+    @keyframes bounceIn {
+      0%   { transform: scale(0); opacity: 0; }
+      60%  { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .screen.bounceIn { animation: bounceIn 0.5s forwards; }
+
+    /* Stars background */
+    #stars {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .star {
+      position: absolute;
+      background: #fff;
+      border-radius: 50%;
+      animation: twinkle var(--dur) ease-in-out infinite;
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.2; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.5); }
+    }
+
+    #arena {
+      position: absolute;
+      top: 80px; left: 0; right: 0; bottom: 0;
+    }
+
+    /* Speed trails */
+    .trail {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: trailFade 0.3s forwards;
+      font-size: 32px;
+      opacity: 0.3;
+    }
+    @keyframes trailFade {
+      0% { opacity: 0.3; transform: scale(1); }
+      100% { opacity: 0; transform: scale(0.5); }
+    }
+
+    /* Level indicator */
+    #level-flash {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 150;
+    }
+
+    /* Responsive font */
+    @media (max-width: 480px) {
+      .banana { font-size: 38px; }
+      .hud-value { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Stars -->
+<div id="stars"></div>
+
+<!-- HUD -->
+<div id="hud" style="display:none">
+  <div class="hud-item">
+    <div class="hud-label">Score</div>
+    <div class="hud-value" id="score-display">0</div>
+  </div>
+  <div class="hud-item">
+    <div id="timer-ring-container">
+      <svg id="timer-ring" width="60" height="60" viewBox="0 0 60 60">
+        <circle class="ring-bg" cx="30" cy="30" r="26"/>
+        <circle class="ring-progress" id="ring-circle" cx="30" cy="30" r="26"
+          stroke-dasharray="163.4" stroke-dashoffset="0"/>
+      </svg>
+      <div id="timer-center">--</div>
+    </div>
+    <div class="hud-label" style="margin-top:4px">Time</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Level</div>
+    <div class="hud-value" id="level-display">1</div>
+    <div id="bananas-left">🍌 --</div>
+  </div>
+</div>
+
+<!-- Arena -->
+<div id="game-container">
+  <div id="arena"></div>
+</div>
+
+<!-- Start Screen -->
+<div class="screen" id="start-screen">
+  <div class="big-emoji">🍌</div>
+  <h1>Banana Tap!</h1>
+  <div class="subtitle">Tap the flying bananas to peel them!<br>Peel them all before time runs out!</div>
+  <button class="btn" id="start-btn">PLAY!</button>
+</div>
+
+<!-- Level Complete Screen -->
+<div class="screen" id="level-screen" style="display:none">
+  <div class="big-emoji" id="level-emoji">🎉</div>
+  <h1 id="level-title">Level 1 Clear!</h1>
+  <div id="level-score"></div>
+  <div class="subtitle" id="next-level-hint"></div>
+  <button class="btn" id="next-btn">NEXT LEVEL ▶</button>
+</div>
+
+<!-- Game Over Screen -->
+<div class="screen" id="over-screen" style="display:none">
+  <div class="big-emoji">💀</div>
+  <h1 style="color:#ff6b6b">Game Over!</h1>
+  <div class="subtitle">The bananas escaped!</div>
+  <div style="margin-bottom:30px">
+    <div class="stat-row">Final Score: <span id="final-score">0</span></div>
+    <div class="stat-row">Level Reached: <span id="final-level">1</span></div>
+    <div class="stat-row">Bananas Peeled: <span id="final-peeled">0</span></div>
+  </div>
+  <button class="btn" id="retry-btn">TRY AGAIN</button>
+</div>
+
+<!-- Level flash overlay -->
+<div id="level-flash"></div>
+
+<script>
+  // ─── Game Config ───────────────────────────────────────────────
+  const TIMER_START = 20;          // seconds per round
+  const TIMER_CIRCUMFERENCE = 163.4; // 2π×26
+  const BANANA_EMOJIS = ['🍌', '🍌', '🍌', '🍌', '🍌'];
+  const TRAIL_INTERVAL = 80;       // ms between trail drops
+
+  // Difficulty curve
+  function levelConfig(level) {
+    const count = 2 + level * 2;          // 4, 6, 8, 10...
+    const timer = Math.max(8, TIMER_START - Math.floor(level / 2)); // decreases every 2 levels
+    const speed = 1.5 + level * 0.4;     // faster each level
+    return { count, timer, speed };
+  }
+
+  // ─── State ──────────────────────────────────────────────────────
+  let state = {
+    phase: 'start',   // start | playing | levelComplete | gameOver
+    level: 1,
+    score: 0,
+    totalPeeled: 0,
+    timer: TIMER_START,
+    timerInterval: null,
+    bananas: [],
+    animFrame: null,
+    trailInterval: null,
+    config: null,
+  };
+
+  // ─── DOM refs ───────────────────────────────────────────────────
+  const arena          = document.getElementById('arena');
+  const hud            = document.getElementById('hud');
+  const scoreDisplay   = document.getElementById('score-display');
+  const levelDisplay   = document.getElementById('level-display');
+  const bananasLeft    = document.getElementById('bananas-left');
+  const timerCenter    = document.getElementById('timer-center');
+  const ringCircle     = document.getElementById('ring-circle');
+  const startScreen    = document.getElementById('start-screen');
+  const levelScreen    = document.getElementById('level-screen');
+  const overScreen     = document.getElementById('over-screen');
+
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('next-btn').addEventListener('click', nextLevel);
+  document.getElementById('retry-btn').addEventListener('click', () => { state.level = 1; state.score = 0; state.totalPeeled = 0; startGame(); });
+
+  // ─── Stars ──────────────────────────────────────────────────────
+  (function createStars() {
+    const container = document.getElementById('stars');
+    for (let i = 0; i < 60; i++) {
+      const star = document.createElement('div');
+      star.className = 'star';
+      const size = Math.random() * 2.5 + 0.5;
+      star.style.cssText = `
+        width:${size}px; height:${size}px;
+        left:${Math.random()*100}%;
+        top:${Math.random()*100}%;
+        --dur:${2 + Math.random()*3}s;
+        animation-delay:${Math.random()*3}s;
+      `;
+      container.appendChild(star);
+    }
+  })();
+
+  // ─── Game Flow ──────────────────────────────────────────────────
+  function startGame() {
+    hideScreens();
+    hud.style.display = 'flex';
+    state.phase = 'playing';
+    state.config = levelConfig(state.level);
+    state.timer = state.config.timer;
+
+    levelDisplay.textContent = state.level;
+    scoreDisplay.textContent = state.score;
+    updateTimerUI();
+    spawnBananas();
+    startTimer();
+    startGameLoop();
+
+    if (state.trailInterval) clearInterval(state.trailInterval);
+    state.trailInterval = setInterval(dropTrails, TRAIL_INTERVAL);
+  }
+
+  function nextLevel() {
+    state.level++;
+    startGame();
+  }
+
+  function hideScreens() {
+    startScreen.style.display = 'none';
+    levelScreen.style.display  = 'none';
+    overScreen.style.display   = 'none';
+  }
+
+  function endRound(won) {
+    state.phase = won ? 'levelComplete' : 'gameOver';
+    clearTimer();
+    cancelAnimationFrame(state.animFrame);
+    clearInterval(state.trailInterval);
+    clearArena();
+
+    if (won) {
+      showLevelComplete();
+    } else {
+      showGameOver();
+    }
+  }
+
+  // ─── Spawning ───────────────────────────────────────────────────
+  function spawnBananas() {
+    clearArena();
+    state.bananas = [];
+    const { count, speed } = state.config;
+    const arenaW = arena.clientWidth;
+    const arenaH = arena.clientHeight;
+
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement('div');
+      el.className = 'banana';
+      el.textContent = '🍌';
+
+      const size = 48;
+      const x = rand(size, arenaW - size * 2);
+      const y = rand(size, arenaH - size * 2);
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speed * (0.8 + Math.random() * 0.4);
+      const rotSpeed = (Math.random() - 0.5) * 4;
+
+      const banana = {
+        el, x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        rotation: Math.random() * 360,
+        rotSpeed,
+        state: 'flying', // flying | peeling | peeled
+        size,
+      };
+
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); tapBanana(banana); });
+      el.style.left = x + 'px';
+      el.style.top  = y + 'px';
+      arena.appendChild(el);
+      state.bananas.push(banana);
+    }
+
+    updateBananasLeft();
+  }
+
+  function clearArena() {
+    arena.innerHTML = '';
+  }
+
+  // ─── Game Loop ──────────────────────────────────────────────────
+  function startGameLoop() {
+    function loop() {
+      if (state.phase !== 'playing') return;
+      updateBananas();
+      state.animFrame = requestAnimationFrame(loop);
+    }
+    state.animFrame = requestAnimationFrame(loop);
+  }
+
+  function updateBananas() {
+    const W = arena.clientWidth;
+    const H = arena.clientHeight;
+
+    for (const b of state.bananas) {
+      if (b.state !== 'flying') continue;
+
+      b.x += b.vx;
+      b.y += b.vy;
+      b.rotation += b.rotSpeed;
+
+      // Bounce off walls
+      if (b.x < 0) { b.x = 0; b.vx = Math.abs(b.vx); }
+      if (b.x > W - b.size) { b.x = W - b.size; b.vx = -Math.abs(b.vx); }
+      if (b.y < 0) { b.y = 0; b.vy = Math.abs(b.vy); }
+      if (b.y > H - b.size) { b.y = H - b.size; b.vy = -Math.abs(b.vy); }
+
+      b.el.style.left     = b.x + 'px';
+      b.el.style.top      = b.y + 'px';
+      b.el.style.transform = `rotate(${b.rotation}deg)`;
+    }
+  }
+
+  // ─── Tapping ────────────────────────────────────────────────────
+  function tapBanana(banana) {
+    if (banana.state !== 'flying') return;
+    banana.state = 'peeling';
+    banana.el.classList.add('peeling');
+    banana.el.textContent = '🍌'; // stays banana, peeling animation handles it
+
+    // Score popup
+    spawnScorePopup(banana.x, banana.y);
+    spawnParticles(banana.x + banana.size / 2, banana.y + banana.size / 2);
+
+    state.score++;
+    state.totalPeeled++;
+    scoreDisplay.textContent = state.score;
+
+    setTimeout(() => {
+      banana.state = 'peeled';
+      banana.el.classList.remove('peeling');
+      banana.el.classList.add('peeled');
+      updateBananasLeft();
+      checkAllPeeled();
+    }, 400);
+  }
+
+  function checkAllPeeled() {
+    const remaining = state.bananas.filter(b => b.state === 'flying').length;
+    if (remaining === 0) {
+      // Bonus points for time remaining
+      const bonus = state.timer * 5;
+      state.score += bonus;
+      scoreDisplay.textContent = state.score;
+      endRound(true);
+    }
+  }
+
+  function updateBananasLeft() {
+    const left = state.bananas.filter(b => b.state === 'flying').length;
+    bananasLeft.textContent = '🍌 ' + left;
+  }
+
+  // ─── Timer ──────────────────────────────────────────────────────
+  function startTimer() {
+    clearTimer();
+    state.timerInterval = setInterval(() => {
+      state.timer -= 0.1;
+      if (state.timer <= 0) {
+        state.timer = 0;
+        updateTimerUI();
+        clearTimer();
+        if (state.phase === 'playing') endRound(false);
+      } else {
+        updateTimerUI();
+      }
+    }, 100);
+  }
+
+  function clearTimer() {
+    if (state.timerInterval) { clearInterval(state.timerInterval); state.timerInterval = null; }
+  }
+
+  function updateTimerUI() {
+    const maxTime = state.config ? state.config.timer : TIMER_START;
+    const t = Math.max(0, state.timer);
+    const pct = t / maxTime;
+    const offset = TIMER_CIRCUMFERENCE * (1 - pct);
+
+    timerCenter.textContent = Math.ceil(t);
+    ringCircle.style.strokeDashoffset = offset;
+
+    const isWarning = t <= 5;
+    timerCenter.className = isWarning ? 'warning' : '';
+    ringCircle.className  = 'ring-progress' + (isWarning ? ' warning' : '');
+  }
+
+  // ─── Visual FX ──────────────────────────────────────────────────
+  function spawnScorePopup(x, y) {
+    const el = document.createElement('div');
+    el.className = 'score-popup';
+    el.textContent = '+1';
+    el.style.left = (x + 10) + 'px';
+    el.style.top  = (y - 10) + 'px';
+    arena.appendChild(el);
+    setTimeout(() => el.remove(), 800);
+  }
+
+  function spawnParticles(x, y) {
+    const colors = ['#ffd700', '#ff8c00', '#ffec8b', '#fff', '#ffa500'];
+    for (let i = 0; i < 10; i++) {
+      const el = document.createElement('div');
+      el.className = 'particle';
+      const size = rand(5, 12);
+      const angle = Math.random() * Math.PI * 2;
+      const dist  = rand(30, 80);
+      el.style.cssText = `
+        left:${x}px; top:${y}px;
+        width:${size}px; height:${size}px;
+        background:${colors[Math.floor(Math.random()*colors.length)]};
+        --tx:${Math.cos(angle)*dist}px;
+        --ty:${Math.sin(angle)*dist}px;
+        animation-duration:${0.4 + Math.random()*0.3}s;
+      `;
+      arena.appendChild(el);
+      setTimeout(() => el.remove(), 700);
+    }
+  }
+
+  function dropTrails() {
+    if (state.phase !== 'playing') return;
+    for (const b of state.bananas) {
+      if (b.state !== 'flying') continue;
+      if (Math.random() > 0.3) continue; // only some bananas trail
+      const el = document.createElement('div');
+      el.className = 'trail';
+      el.textContent = '🍌';
+      el.style.left = b.x + 'px';
+      el.style.top  = b.y + 'px';
+      el.style.transform = `rotate(${b.rotation}deg)`;
+      arena.appendChild(el);
+      setTimeout(() => el.remove(), 300);
+    }
+  }
+
+  function flashScreen(color) {
+    const flash = document.getElementById('level-flash');
+    flash.style.background = color;
+    flash.style.transition = 'none';
+    requestAnimationFrame(() => {
+      flash.style.transition = 'background 0.5s';
+      flash.style.background = 'transparent';
+    });
+  }
+
+  // ─── Result Screens ─────────────────────────────────────────────
+  function showLevelComplete() {
+    hud.style.display = 'none';
+    flashScreen('rgba(255,215,0,0.3)');
+
+    const emojis = ['🎉', '🔥', '⚡', '💥', '🌟', '🏆'];
+    document.getElementById('level-emoji').textContent = emojis[Math.min(state.level - 1, emojis.length - 1)];
+    document.getElementById('level-title').textContent = `Level ${state.level} Clear!`;
+    document.getElementById('level-score').textContent = `Score: ${state.score}`;
+
+    const next = levelConfig(state.level + 1);
+    document.getElementById('next-level-hint').textContent =
+      `Next: ${next.count} bananas · ${next.timer}s timer`;
+
+    levelScreen.style.display = 'flex';
+    levelScreen.style.animation = 'none';
+    requestAnimationFrame(() => { levelScreen.style.animation = 'bounceIn 0.5s forwards'; });
+  }
+
+  function showGameOver() {
+    hud.style.display = 'none';
+    flashScreen('rgba(255,0,0,0.2)');
+
+    document.getElementById('final-score').textContent = state.score;
+    document.getElementById('final-level').textContent = state.level;
+    document.getElementById('final-peeled').textContent = state.totalPeeled;
+
+    overScreen.style.display = 'flex';
+    overScreen.style.animation = 'none';
+    requestAnimationFrame(() => { overScreen.style.animation = 'bounceIn 0.5s forwards'; });
+  }
+
+  // ─── Utils ──────────────────────────────────────────────────────
+  function rand(min, max) {
+    return Math.random() * (max - min) + min;
+  }
+
+  // ─── Prevent scroll on mobile ────────────────────────────────────
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
